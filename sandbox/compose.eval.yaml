@@ -16,9 +16,9 @@
 # A read-only service accepts only file-backed configs, so the configuration is a file rather
 # than inline content. The image creates the socket and audit directories with mode 0700 and
 # owner 65532, so a fresh named volume starts private and needs no provisioning. The daemon
-# refuses a key file or audit directory that another user owns or that group or others can
-# read, and one with a symbolic link or a directory others could change on its path. After an
-# abrupt exit it removes its stale socket on the next start, so the volume can be reused.
+# refuses a key file, audit or socket directory that another user owns or that group or others
+# can read, and one with a symbolic link or a directory others could change on its path. After
+# an abrupt exit it removes its stale socket on the next start, so the volume can be reused.
 # A runner joins by mounting the volume and running as uid 65532, since the socket is 0600:
 #   volumes: [medverify-eval_layer1-socket:/run/medverify-socket]
 

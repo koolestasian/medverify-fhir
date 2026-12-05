@@ -42,7 +42,7 @@ pub fn prepare_root(path: &Path) -> io::Result<()> {
     {
         use std::os::unix::fs::DirBuilderExt;
         // Nothing is created below a directory another account could change.
-        unix::check_creatable(path).map_err(unix_refusal)?;
+        unix::check_creatable(path).map_err(|error| unix_refusal(error, "the audit directory"))?;
         if fs::symlink_metadata(path).is_err() {
             fs::DirBuilder::new()
                 .recursive(true)
@@ -51,7 +51,7 @@ pub fn prepare_root(path: &Path) -> io::Result<()> {
         }
         unix::check(path, unix::Kind::Directory)
             .map(|_| ())
-            .map_err(unix_refusal)
+            .map_err(|error| unix_refusal(error, "the audit directory"))
     }
     #[cfg(windows)]
     {
@@ -64,7 +64,7 @@ pub fn prepare_root(path: &Path) -> io::Result<()> {
 pub fn check_root(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
-        unix::check_creatable(path).map_err(unix_refusal)
+        unix::check_creatable(path).map_err(|error| unix_refusal(error, "the audit directory"))
     }
     #[cfg(windows)]
     {
@@ -73,13 +73,10 @@ pub fn check_root(path: &Path) -> io::Result<()> {
 }
 
 #[cfg(unix)]
-fn unix_refusal(error: unix::PathError) -> io::Error {
+pub(crate) fn unix_refusal(error: unix::PathError, what: &str) -> io::Error {
     match error {
         unix::PathError::Io(error) => error,
-        refused => io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            refused.describe("the audit directory"),
-        ),
+        refused => io::Error::new(io::ErrorKind::PermissionDenied, refused.describe(what)),
     }
 }
 

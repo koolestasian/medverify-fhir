@@ -285,7 +285,7 @@ mod tests {
     fn key_files_must_be_private_files_on_a_private_path() {
         use std::os::unix::fs::{symlink, PermissionsExt};
         let directory = tempfile::tempdir().unwrap();
-        let base = directory.path();
+        let base = &directory.path().canonicalize().unwrap();
         let mode = |path: &Path, mode: u32| {
             fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
         };
