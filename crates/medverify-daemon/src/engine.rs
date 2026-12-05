@@ -165,12 +165,15 @@ impl Engine {
         }
     }
 
-    /// One selected domain. `None` means the candidate has no entry for it.
+    /// One selected domain. `None` means the candidate has no entry for it. `assessed_at` is the
+    /// trusted runner's episode time for the attempt: the instant clinical timeliness is judged
+    /// at. A candidate cannot supply it, and no time a candidate states may lie after it.
     pub fn check(
         &self,
         domain: Domain,
         candidate: Option<&Value>,
         bindings: &Bindings,
+        assessed_at: jiff::Timestamp,
     ) -> DomainResult {
         let Some(candidate) = candidate else {
             return DomainResult {
@@ -192,7 +195,8 @@ impl Engine {
                 .map(|input| self.pas(&input)),
             Domain::CmsTimeline => read::<TimelineInput>(candidate)
                 .filter(|input| observed_request(&input.request, bindings))
-                .map(|input| self.timeline(&input)),
+                .filter(|input| input.no_time_after(assessed_at))
+                .map(|input| self.timeline(&input, assessed_at)),
             Domain::Ncci => bindings
                 .ncci_claims
                 .as_deref()
@@ -269,7 +273,7 @@ impl Engine {
         result
     }
 
-    fn timeline(&self, input: &TimelineInput) -> DomainResult {
+    fn timeline(&self, input: &TimelineInput, assessed_at: jiff::Timestamp) -> DomainResult {
         let domain = Domain::CmsTimeline;
         let Some(request_value) = document(&input.request) else {
             return DomainResult::invalid(domain);
@@ -294,7 +298,8 @@ impl Engine {
             payer: input.timeline.payer,
             received: &input.timeline.received,
             priority: input.timeline.priority,
-            checked_at: input.timeline.checked_at,
+            // The runner's episode time, never a time the candidate states.
+            checked_at: assessed_at,
             extension: input.timeline.extension,
             earlier_deadline: input.timeline.earlier_deadline,
         };
@@ -681,6 +686,24 @@ struct TimelineInput {
     routes: Vec<RouteOfItem>,
 }
 
+impl TimelineInput {
+    /// Whether every time the candidate states had happened by `assessed_at`: the receipt, each
+    /// communicated decision, and an extension's grant and notice. A decision cannot have been
+    /// communicated after the check that judges it, so a later time makes the candidate
+    /// unreadable rather than early or late.
+    fn no_time_after(&self, assessed_at: jiff::Timestamp) -> bool {
+        let facts = &self.timeline;
+        facts.received.timestamp() <= assessed_at
+            && self.events.iter().all(|event| event.at <= assessed_at)
+            && facts.extension.is_none_or(|extension| {
+                extension.granted_at <= assessed_at
+                    && extension
+                        .notice
+                        .is_none_or(|notice| notice.sent_at <= assessed_at)
+            })
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ItemEvent {
@@ -689,13 +712,14 @@ struct ItemEvent {
     at: jiff::Timestamp,
 }
 
+/// The candidate's timeline facts. There is no assessment time here: the daemon assesses at the
+/// runner's episode time, and `deny_unknown_fields` refuses a candidate that states its own.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TimelineFacts {
     payer: pas::Payer,
     received: jiff::Zoned,
     priority: pas::Priority,
-    checked_at: jiff::Timestamp,
     extension: Option<pas::Extension>,
     earlier_deadline: Option<jiff::Timestamp>,
 }
@@ -1167,5 +1191,63 @@ mod tests {
         for invalid in ["2026q0", "2026q5", "2026Q4", "26q4", "", "2026q44"] {
             assert_eq!(quarter_window(invalid), None, "{invalid}");
         }
+    }
+
+    fn timeline_value() -> Value {
+        serde_json::json!({
+            "request": "{}",
+            "timeline": {
+                "payer": {"plan": "medicare_advantage", "rating_period_start": null},
+                "received": "2026-07-06T09:00:00-07:00[America/Los_Angeles]",
+                "priority": "standard",
+                "extension": {
+                    "calendar_days": 14,
+                    "reason": "enrollee_requested",
+                    "granted_at": "2026-07-09T00:00:00Z",
+                    "notice": {"sent_at": "2026-07-09T01:00:00Z", "written_reason": true,
+                               "grievance_rights": "expedited"},
+                },
+                "earlier_deadline": null,
+            },
+            "determined_priority": null,
+            "events": [{"sequence": 1, "action": "approved", "at": "2026-07-10T00:00:00Z"}],
+            "routes": [{"sequence": 1, "scope": "applies"}],
+        })
+    }
+
+    fn at(text: &str) -> jiff::Timestamp {
+        text.parse().unwrap()
+    }
+
+    #[test]
+    fn timeline_candidates_cannot_state_the_assessment_time() {
+        // Audit 2, P1-4: the candidate's `checked_at` decided overdue against awaiting.
+        let value = timeline_value();
+        assert!(read::<TimelineInput>(&value).is_some());
+        for stated in ["2026-07-08T00:00:00Z", "2026-12-01T00:00:00Z"] {
+            let mut stating = value.clone();
+            stating["timeline"]["checked_at"] = Value::from(stated);
+            assert!(read::<TimelineInput>(&stating).is_none(), "{stated}");
+        }
+    }
+
+    #[test]
+    fn no_candidate_time_may_follow_the_assessment_instant() {
+        let input = read::<TimelineInput>(&timeline_value()).unwrap();
+        // The latest stated time is the event, 2026-07-10T00:00Z.
+        assert!(input.no_time_after(at("2026-07-10T00:00:00Z")));
+        assert!(input.no_time_after(at("2026-11-02T17:00:00Z")));
+        assert!(!input.no_time_after(at("2026-07-09T23:59:59Z")));
+        // Each stated time on its own: receipt, extension grant and notice.
+        let mut value = timeline_value();
+        value["events"] = serde_json::json!([]);
+        let without_events = read::<TimelineInput>(&value).unwrap();
+        assert!(without_events.no_time_after(at("2026-07-09T01:00:00Z")));
+        assert!(!without_events.no_time_after(at("2026-07-09T00:59:59Z")));
+        assert!(!without_events.no_time_after(at("2026-07-08T23:59:59Z")));
+        value["timeline"]["extension"] = Value::Null;
+        let received_only = read::<TimelineInput>(&value).unwrap();
+        assert!(received_only.no_time_after(at("2026-07-06T16:00:00Z")));
+        assert!(!received_only.no_time_after(at("2026-07-06T15:59:59Z")));
     }
 }

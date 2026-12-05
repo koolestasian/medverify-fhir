@@ -220,13 +220,14 @@ def events(at: str, sequences: tuple[int, ...] = (1, 5), action: str = "approved
 
 
 def timeline(event_at: str = "2026-07-08T17:00:00Z", drug_scope: str = "drug_excluded") -> dict[str, Any]:
+    """A Medicare Advantage timeline candidate. It states no assessment time: the daemon assesses
+    at the runner's `episode_at`, and refuses any stated time after it."""
     return {
         "request": request_document(),
         "timeline": {
             "payer": {"plan": "medicare_advantage", "rating_period_start": None},
             "received": "2026-07-06T09:00:00-07:00[America/Los_Angeles]",
             "priority": "standard",
-            "checked_at": "2026-07-20T00:00:00Z",
             "extension": None,
             "earlier_deadline": None,
         },
@@ -449,6 +450,9 @@ EXPECTED_FAILURES = {
     "reviewer_unqualified",
 }
 DOMAINS = ["cms_timeline", "ncci", "pas", "state_reviewer", "wiser"]
+# The runner's episode clock for an attempt, in seconds since the Unix epoch; the receipt's
+# issue time is exactly this value (2026-11-02T17:00:00Z, the default episode start).
+EPISODE_AT = 1_793_638_800
 
 
 def body(
@@ -464,8 +468,10 @@ def body(
     NCCI is checked, `observed` is the snapshot of the claims and lines the runner observed (see
     `observe`). When `pas` or `cms_timeline` is checked, `observed_request` is the PAS request
     text the runner observed (see `observe_request`); by default the agent submitted the
-    standard fixture request, `request_document()`. Passing `bindings` replaces both."""
-    request = {"api": API, "run": run, "attempt": attempt, "checks": DOMAINS, "candidate": copy.deepcopy(candidate)}
+    standard fixture request, `request_document()`. Passing `bindings` replaces both.
+    `episode_at` is the runner's episode time for the attempt (default `EPISODE_AT`)."""
+    request = {"api": API, "run": run, "attempt": attempt, "episode_at": EPISODE_AT, "checks": DOMAINS,
+               "candidate": copy.deepcopy(candidate)}
     request.update(extra)
     if "bindings" not in extra:
         bindings: dict[str, Any] = {}

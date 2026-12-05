@@ -65,7 +65,8 @@ pub struct EvalPayload {
     pub input_commitment: [u8; 32],
     #[serde(with = "hex32")]
     pub verdict_commitment: [u8; 32],
-    /// Issue time in whole seconds since the Unix epoch.
+    /// Issue time on the episode clock, in whole seconds since the Unix epoch, as supplied by
+    /// the trusted runner for this attempt. The daemon never reads the host clock for it.
     pub issued_at: u64,
     /// Evaluation time in microseconds.
     pub elapsed_us: u64,

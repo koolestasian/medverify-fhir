@@ -1,0 +1,16 @@
+{"query": "deadline for a payer to answer a standard prior authorization request", "relevant": ["cms-0057-f-decision-timeframes"]}
+{"query": "how quickly must an urgent request be decided", "relevant": ["cms-0057-f-expedited-decisions"]}
+{"query": "are prescription drugs covered by the decision timeframe rule", "relevant": ["cms-0057-f-drug-exclusion"]}
+{"query": "can the plan take longer than the usual timeframe", "relevant": ["cms-0057-f-extensions"]}
+{"query": "which claim field must carry the exempted clinician NPI for hospital outpatient surgery", "relevant": ["wiser-guide-5.1"]}
+{"query": "approve some lines of a request and deny others", "relevant": ["wiser-guide-4.1.3"]}
+{"query": "tracking number reported on the claim after an affirmation", "relevant": ["wiser-guide-utn"]}
+{"query": "how many weeks of physical therapy before a spinal injection", "relevant": ["lcd-l39240-esi"]}
+{"query": "modifier cannot bypass a code pair edit", "relevant": ["ncci-modifier-indicators", "ncci-ptp-edits"]}
+{"query": "maximum units per line on one claim", "relevant": ["mue-mai-1"]}
+{"query": "units above the policy limit summed for the day are never paid", "relevant": ["mue-mai-2"]}
+{"query": "is a category header a valid diagnosis on the claim", "relevant": ["cdc-icd-10-cm-fy2027", "hl7-pas-2.2.1-diagnosis"]}
+{"query": "meta profile canonical required on the beneficiary and coverage", "relevant": ["hl7-pas-2.2.1-profiles"]}
+{"query": "pended response followed by a notification", "relevant": ["hl7-pas-2.2.1-subscriptions", "hl7-pas-2.2.1-review-actions"]}
+{"query": "licensed clinician must make the medical necessity denial", "relevant": ["state-reviewer-qualification"]}
+{"query": "algorithm alone cannot deny care", "relevant": ["state-automation-limits"]}

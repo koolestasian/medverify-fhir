@@ -1,0 +1,16 @@
+{
+  "schema": "medverify.arms/v1",
+  "knowledge_base": {
+    "manifest": "eval/kb/manifest.json",
+    "tool_schema": "eval/kb/tool_schema.json",
+    "index": ".cache/eval/kb/index"
+  },
+  "arms": {
+    "arm0": {"open_book": false, "feedback": "none"},
+    "arm1": {"open_book": true, "feedback": "none"},
+    "arm2": {"open_book": true, "feedback": "llm_judge"},
+    "arm3b": {"open_book": true, "feedback": "none"},
+    "arm3": {"open_book": true, "feedback": "layer1"},
+    "arm4": {"open_book": true, "feedback": "layer1"}
+  }
+}

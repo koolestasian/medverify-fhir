@@ -6,3 +6,5 @@ crates/medverify-core/tests/fixtures/cms_tsv/** text eol=lf
 tests/fixtures/receipts/** text eol=lf
 # Catalogs, labels and manifests are hashed byte for byte, so every checkout must match.
 data/** text eol=lf
+# The knowledge base corpus, its manifest and tool schema are hashed byte for byte.
+eval/kb/** text eol=lf

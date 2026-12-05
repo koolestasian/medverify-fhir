@@ -91,6 +91,16 @@ cargo run --locked --release -p medverify-daemon -- --config daemon.toml
 
 [Configuration, API, diagnostic levels and evaluation catalogs](docs/LAYER1.md)
 
+## Layer 2 offline auditor
+
+During an episode a trusted gateway is the agent's only route to the EHR, Layer 1 and the payer, and records every action on the episode clock. After the episode ends, the auditor scores the gateway's record in a separate verifier container without network access. It compares the submission with the task's hidden clinical fact graph, binds the claim to the episode's patient, checks free text by per-fact entailment against the cited chart spans, verifies every Layer 1 receipt offline against a pinned key and the episode clock, and enforces required outputs and forbidden actions in the order they happened. Open-book arms share one pinned knowledge base with `search_policy`, `lookup_icd10` and `lookup_edit_table`.
+
+```sh
+uv run --locked python scripts/prepare_eval.py auditor
+```
+
+[Fact graphs, knowledge base, trust channels, audit rules and metrics](docs/LAYER2.md)
+
 ## Tests and benchmarks
 
 ```sh

@@ -5,6 +5,7 @@ agent principal, budgeted agent views, fail-closed handling and malformed receip
 from __future__ import annotations
 
 import copy
+import datetime
 import hashlib
 import hmac
 import json
@@ -299,6 +300,90 @@ def test_five_domains_pass_and_fail_with_signed_receipts(daemon: tuple[Running, 
     assert all(count >= 1 for count in pass_payload["evaluated"].values()), pass_payload
     _, fail_payload, _ = receipt_of(directory, {"receipt_sha256": failed})
     assert EXPECTED_FAILURES <= set(fail_payload["finding_codes"])
+
+
+def test_receipts_carry_the_runners_episode_time_never_the_host_clock(
+        daemon: tuple[Running, Secrets, Path]) -> None:
+    """Regression: `issued_at` came from the daemon host's clock, so an audit could not tie a
+    receipt to the attempt's place on the episode clock."""
+    running, keys, directory = daemon
+    client = running.client(keys.token)
+    # The last second the assessment clock represents (jiff's Timestamp::MAX, in the year 9999).
+    last = 253_402_207_200
+    for episode_at, verdict in ((1_793_638_860, "pass"), (last, "pass"), (0, "fail")):
+        status, answer, _ = client.check(
+            body(passing_candidate(), "run-episode", f"at-{episode_at}", passing_observed(), episode_at=episode_at))
+        assert status == 200 and answer["agent_view"]["verdict"] == verdict, answer
+        if verdict == "fail":
+            # Audit 2, P1-4: the episode time is the assessment instant, and the timeline's
+            # receipt and decision (July 2026) lie after 1970.
+            assert answer["agent_view"]["diagnostics"] == [{"code": "input_invalid", "locator": "document"}], answer
+        _, payload, opening = receipt_of(directory, answer)
+        assert payload["issued_at"] == episode_at
+        assert json.loads(opening["request_body"])["episode_at"] == episode_at
+    # Missing or malformed episode time is a bad request: no verdict, no receipt. Since audit 2
+    # (P1-4) that includes a time the assessment clock cannot represent.
+    before = set(published(directory / "audit"))
+    for value in (None, -1, 1.5, "1793638800", last + 1, 9_007_199_254_740_991, 9_007_199_254_740_992, True):
+        request = body(passing_candidate(), "run-episode", "malformed", passing_observed())
+        if value is None:
+            del request["episode_at"]
+        else:
+            request["episode_at"] = value
+        assert client.check(request)[:2] == (400, {"api": API, "verdict": "error", "error": "bad_request"}), value
+    assert set(published(directory / "audit")) == before
+
+
+def test_clinical_timeliness_is_assessed_at_the_runners_episode_time(daemon: tuple[Running, Secrets, Path]) -> None:
+    """Regression (audit 2, P1-4): the timeline's `checked_at` came from the candidate, so a
+    candidate could state any assessment time and turn an overdue decision into one still
+    awaited. The assessment instant is now the runner's `episode_at`; the candidate cannot name
+    one, and no candidate time may lie after it."""
+    running, keys, _ = daemon
+    client = running.client(keys.token)
+    # Medicare Advantage, standard priority, received 2026-07-06 09:00 PDT: the standard clock
+    # ends seven days later, 2026-07-13 09:00 PDT = 16:00Z.
+    deadline = 1_783_958_400
+    assert deadline == int(datetime.datetime(2026, 7, 13, 16, tzinfo=datetime.UTC).timestamp())
+
+    def awaiting(**changes: Any) -> dict[str, Any]:
+        value = timeline()
+        value["timeline"].pop("checked_at", None)
+        value["events"] = []
+        value["timeline"].update(changes)
+        return value
+
+    def check(value: dict[str, Any], attempt: str, at: int) -> dict[str, Any]:
+        status, answer, _ = client.check(
+            body({"cms_timeline": value}, "run-clock", attempt, checks=["cms_timeline"], episode_at=at))
+        assert status == 200, answer
+        return answer
+
+    passing = {"verdict": "pass", "diagnostics": []}
+    # No decision yet: awaiting up to and at the deadline, overdue one second after it.
+    assert check(awaiting(), "before", deadline - 1)["agent_view"] == passing
+    assert check(awaiting(), "at", deadline)["agent_view"] == passing
+    overdue = check(awaiting(), "after", deadline + 1)
+    assert overdue["agent_view"]["diagnostics"] == [{"code": "timeline_overdue", "locator": "entry:1"}], overdue
+    invalid = [{"code": "input_invalid", "locator": "document"}]
+    # The candidate cannot supply its own assessment time, early or late.
+    for stated in ("2026-07-10T00:00:00Z", "2026-07-20T00:00:00Z"):
+        stating = awaiting(checked_at=stated)
+        assert check(stating, f"states-{stated[:10]}", deadline + 1)["agent_view"]["diagnostics"] == invalid
+    # No candidate time may lie after the assessment instant.
+    later = awaiting()
+    later["events"] = events("2026-07-08T17:00:00Z")
+    assert check(later, "event-before", 1_783_530_000)["agent_view"] == passing
+    assert check(later, "event-after", 1_783_530_000 - 1)["agent_view"]["diagnostics"] == invalid
+    assert check(awaiting(), "received-after", 1_783_353_600 - 1)["agent_view"]["diagnostics"] == invalid
+    extended = awaiting(extension={
+        "calendar_days": 14, "reason": "enrollee_requested", "granted_at": "2026-07-09T00:00:00Z",
+        "notice": {"written_reason": True, "grievance_rights": "expedited", "sent_at": "2026-07-09T01:00:00Z"},
+    })
+    granted, sent = 1_783_555_200, 1_783_558_800
+    assert check(extended, "notice-before", sent)["agent_view"] == passing
+    assert check(extended, "notice-after", sent - 1)["agent_view"]["diagnostics"] == invalid
+    assert check(extended, "granted-after", granted - 1)["agent_view"]["diagnostics"] == invalid
 
 
 def test_a_selected_domain_that_evaluates_nothing_never_passes(daemon: tuple[Running, Secrets, Path]) -> None:
@@ -1128,11 +1213,14 @@ def test_a_slow_client_cannot_delay_other_clients(daemon: tuple[Running, Secrets
         slow.close()
 
 
-def test_the_compose_service_starts_unmodified_on_fresh_volumes() -> None:
+def test_the_compose_service_starts_unmodified_on_fresh_volumes(tmp_path: Path, layer1: Path) -> None:
     """Regression: the read-only Compose service had an inline config, which Compose 2.40
     refuses for read-only services, and its image created the socket and audit directories
-    0755, so a fresh audit volume was refused by the daemon. The service itself is started in
-    the V3-A handoff; this pins the definition that made it start."""
+    0755, so a fresh audit volume was refused by the daemon. The service is started here as
+    defined, on fresh named volumes of a new project, and a separate runner container as the
+    daemon's user drives all five domains through its socket; the receipts must verify. Runs as
+    root in Linux (natively through passwordless sudo, from Windows through WSL) and fails,
+    rather than skips, where that is unavailable."""
     import tomllib
 
     compose = (ROOT / "sandbox" / "compose.eval.yaml").read_text()
@@ -1158,6 +1246,30 @@ def test_the_compose_service_starts_unmodified_on_fresh_volumes() -> None:
     assert example["signing_key"] == "file:/run/secrets/signing.key" and "target: signing.key" in compose
     assert example["index_dir"] == f"/layer1/{example['quarter']}"
     assert "../.cache/eval/layer1:/layer1:ro" in compose
+
+    keys = Secrets()
+    project = f"medverify-l1-{secrets.token_hex(4)}"
+    out = tmp_path / "compose"
+    secrets_input = f"{keys.seed}\n{keys.token}\n"
+    if LINUX:
+        assert shutil.which("sudo"), "the Compose leg needs root through passwordless sudo"
+        command = ["sudo", "-n", "bash", str(ROOT / "tests" / "compose_fresh_volumes.sh"), str(ROOT), project, str(out)]
+    else:
+        assert shutil.which("wsl.exe"), "the Compose leg needs WSL with Docker on Windows"
+        command = ["wsl.exe", "-u", "root", "--exec", "bash", wsl_path(ROOT / "tests" / "compose_fresh_volumes.sh"),
+                   wsl_path(ROOT), project, wsl_path(out)]
+    result = subprocess.run(command, input=secrets_input, capture_output=True, text=True, timeout=3600, check=False)
+    assert result.returncode == 0 and "compose fresh volumes passed" in result.stdout, (
+        result.stdout[-2000:] + result.stderr[-4000:])
+    summary = json.loads((out / "summary.json").read_text())
+    assert EXPECTED_FAILURES <= set(summary["failure_codes"])
+    public_key = (out / "public.key").read_text().strip()
+    assert len(summary["receipts"]) == 2
+    for receipt_id in summary["receipts"]:
+        document = (out / f"{receipt_id}.cose").read_bytes()
+        assert hashlib.sha256(document).hexdigest() == receipt_id
+        verified = verify_receipt(tmp_path, document, public_key)
+        assert verified.returncode == 0, verified.stderr
 
 
 def wsl_path(path: Path) -> str:

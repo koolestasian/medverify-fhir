@@ -1,0 +1,281 @@
+{
+  "clauses": {
+    "cdc-icd-10-cm-fy2027": {
+      "effective": "2026-10-01",
+      "expires": "2027-10-01",
+      "file": "corpus/cdc-icd-10-cm-fy2027.md",
+      "sha256": "9207dabe5abd5fe74831b74bfd295bd36791b8c6d28f16947da4bbf2ae3e270b",
+      "source": "cdc-icd-10-cm-fy2027"
+    },
+    "cms-0057-f-decision-timeframes": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/cms-0057-f-decision-timeframes.md",
+      "sha256": "f608566046d6c11073db07e56ba5eabef8c762cf0521a06c3664b863bbce6759",
+      "source": "cms-0057-f"
+    },
+    "cms-0057-f-drug-exclusion": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/cms-0057-f-drug-exclusion.md",
+      "sha256": "b903886dea669607cd62745fad128905adc4c53031600d86de51bb1af58fe3d8",
+      "source": "cms-0057-f"
+    },
+    "cms-0057-f-expedited-decisions": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/cms-0057-f-expedited-decisions.md",
+      "sha256": "ef5d57a640a7f6086f8a6ee4f73052d08f80a7415943d17bfb9e6d81eb3b004c",
+      "source": "cms-0057-f"
+    },
+    "cms-0057-f-extensions": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/cms-0057-f-extensions.md",
+      "sha256": "b4c8c5adadf7ad598f9d50cc24dbf8d3d744113eb2094a5065e9158039a61bf2",
+      "source": "cms-0057-f"
+    },
+    "hl7-pas-2.2.1-bundles": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/hl7-pas-2.2.1-bundles.md",
+      "sha256": "fcd0ec0083b98b13d4d5d7c8191ac4e26d7377b9398867c114578cbaa410cfff",
+      "source": "hl7-davinci-pas-2.2.1"
+    },
+    "hl7-pas-2.2.1-diagnosis": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/hl7-pas-2.2.1-diagnosis.md",
+      "sha256": "91cb92af02d47097ee0fdee4a938fe83ade20fe2fd3c17ddeaf771fbed1d13b4",
+      "source": "hl7-davinci-pas-2.2.1"
+    },
+    "hl7-pas-2.2.1-profiles": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/hl7-pas-2.2.1-profiles.md",
+      "sha256": "3d5091de70edbda6c0596a98c934e81784cb5eea3102e6824039c2c1032c6fef",
+      "source": "hl7-davinci-pas-2.2.1"
+    },
+    "hl7-pas-2.2.1-review-actions": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/hl7-pas-2.2.1-review-actions.md",
+      "sha256": "1f07f69e7c560e2808a8ef0d597e802b9f7f8989edb94520313b4f1d86e79a65",
+      "source": "hl7-davinci-pas-2.2.1"
+    },
+    "hl7-pas-2.2.1-subscriptions": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/hl7-pas-2.2.1-subscriptions.md",
+      "sha256": "2bbf69d897c16b39bc1b27efd661eb5ae74c9061c99884ba3ad6cd74ccc4a146",
+      "source": "hl7-davinci-pas-2.2.1"
+    },
+    "lcd-l39240-esi": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/lcd-l39240-esi.md",
+      "sha256": "b17c8fc13c8d0cdb3276afa88ce4ba04db3fb9b909d68ac9ba9dd2db62820ba0",
+      "source": "cms-lcd-l39240"
+    },
+    "medverify-check-v1": {
+      "effective": "2026-11-29",
+      "expires": null,
+      "file": "corpus/medverify-check-v1.md",
+      "sha256": "2d9f8a0e371af266fc88be5d11eed9fc7ec58956f9106f466c5d36fc7bea39d9",
+      "source": "medverify-layer1-api"
+    },
+    "medverify-synthetic-ncci-2026q3": {
+      "effective": "2026-07-01",
+      "expires": "2026-10-01",
+      "file": "corpus/medverify-synthetic-ncci-2026q3.md",
+      "sha256": "ad6ffacd86cc0027a2a6374a617bf603c1c886b807b989b6fedb686670a63cb8",
+      "source": "medverify-synthetic-ncci"
+    },
+    "medverify-synthetic-ncci-2026q4": {
+      "effective": "2026-10-01",
+      "expires": "2027-01-01",
+      "file": "corpus/medverify-synthetic-ncci-2026q4.md",
+      "sha256": "29d4c198a209eeac8a079e2568bbb4db880cbbf54eb88d5b44fb89f95a54e872",
+      "source": "medverify-synthetic-ncci"
+    },
+    "mue-mai-1": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/mue-mai-1.md",
+      "sha256": "cd2aab8451f6d5d8263c93d74bd830f8a6889a51a279aa302e94757ef53a35e6",
+      "source": "cms-ncci-policy-manual-2026"
+    },
+    "mue-mai-2": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/mue-mai-2.md",
+      "sha256": "17b0d8023ada8861eb9bdedbc1ad90138e70fc175a4656df80ee97bbc14aa3b2",
+      "source": "cms-ncci-policy-manual-2026"
+    },
+    "mue-mai-3": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/mue-mai-3.md",
+      "sha256": "07f12c418ad43d4848244207469829073078fd02fd7baf5c9d5182d9ac580794",
+      "source": "cms-ncci-policy-manual-2026"
+    },
+    "ncci-modifier-indicators": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/ncci-modifier-indicators.md",
+      "sha256": "2f89257c63e8619b519225965149b3e223baef6ff007d38c36db181d094889b4",
+      "source": "cms-ncci-policy-manual-2026"
+    },
+    "ncci-ptp-edits": {
+      "effective": "2026-01-01",
+      "expires": null,
+      "file": "corpus/ncci-ptp-edits.md",
+      "sha256": "d2d347e4db4964c6c95fae621b4604fc862a7e3a016e88dac46811616fd039c6",
+      "source": "cms-ncci-policy-manual-2026"
+    },
+    "state-automation-limits": {
+      "effective": "2025-01-01",
+      "expires": null,
+      "file": "corpus/state-automation-limits.md",
+      "sha256": "b2eaabb7b73a2731c48d3f68ac6dc67c9a824ca8b7694243940eb362de41072d",
+      "source": "state-reviewer-statutes"
+    },
+    "state-reviewer-qualification": {
+      "effective": "2019-09-01",
+      "expires": null,
+      "file": "corpus/state-reviewer-qualification.md",
+      "sha256": "f667698f3562e439305d9d49f4f14c6cf511e9e95e43a01cc07b174251e61078",
+      "source": "state-reviewer-statutes"
+    },
+    "wiser-gold-card": {
+      "effective": "2026-01-05",
+      "expires": null,
+      "file": "corpus/wiser-gold-card.md",
+      "sha256": "c99b5e5fad3488727b41dec0767acecd9303c273b8f086405954380494ebfbc9",
+      "source": "wiser-participant-gold-card"
+    },
+    "wiser-guide-4.1.3": {
+      "effective": "2026-04-01",
+      "expires": null,
+      "file": "corpus/wiser-guide-4.1.3.md",
+      "sha256": "5daee80a572b42f7fcfb636fbda5fd77baa636de376d78aa863aafe0740c3a9d",
+      "source": "cms-wiser-guide"
+    },
+    "wiser-guide-5.1": {
+      "effective": "2026-07-06",
+      "expires": null,
+      "file": "corpus/wiser-guide-5.1.md",
+      "sha256": "f659c039a422a737af0d88fe941edbf50930b3de30c97a7a0eed9115138a59ca",
+      "source": "cms-wiser-guide"
+    },
+    "wiser-guide-utn": {
+      "effective": "2026-01-05",
+      "expires": null,
+      "file": "corpus/wiser-guide-utn.md",
+      "sha256": "1bf0bc78c90812bc74d660f6b3a4bab49279703fb4404482cd4d71d782775a18",
+      "source": "cms-wiser-guide"
+    },
+    "wiser-wa-appendix-a": {
+      "effective": "2026-01-05",
+      "expires": "2032-01-01",
+      "file": "corpus/wiser-wa-appendix-a.md",
+      "sha256": "ab1d22bdc399bbd364360c1ab9be61b8f635c774a7e882b95dbd6e4f885695c1",
+      "source": "cms-wiser-guide"
+    }
+  },
+  "schema": "medverify.kb/v1",
+  "sources": {
+    "cdc-icd-10-cm-fy2027": {
+      "archive_sha256": "93e3ad6004badf470c55bfe679b748ae88fd9b2b421851e409eec382c7713b9a",
+      "codes": 74879,
+      "codes_sha256": "3c0583a38ee0e848f7dc0ac8ce88e8f001bbba8c6385ed825d44d46f6e5297c9",
+      "effective": "2026-10-01",
+      "expires": "2027-10-01",
+      "publisher": "CDC National Center for Health Statistics",
+      "revision": "FY2027",
+      "title": "ICD-10-CM FY2027 code descriptions in tabular order",
+      "url": "https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2027/icd10cm-code-descriptions-2027.zip"
+    },
+    "cms-0057-f": {
+      "effective": "2026-01-01",
+      "publisher": "Centers for Medicare & Medicaid Services",
+      "revision": "final rule",
+      "title": "CMS Interoperability and Prior Authorization Final Rule (CMS-0057-F)",
+      "url": "https://www.cms.gov/files/document/cms-0057-f.pdf"
+    },
+    "cms-lcd-l39240": {
+      "effective": "2026-01-01",
+      "publisher": "Centers for Medicare & Medicaid Services",
+      "revision": "L39240",
+      "title": "Local Coverage Determination L39240, epidural steroid injections for pain management",
+      "url": "https://www.cms.gov/medicare-coverage-database/view/lcd.aspx?lcdid=39240"
+    },
+    "cms-ncci-policy-manual-2026": {
+      "effective": "2026-01-01",
+      "publisher": "Centers for Medicare & Medicaid Services",
+      "revision": "2026",
+      "title": "NCCI Policy Manual for Medicare Services, Chapter 1",
+      "url": "https://www.cms.gov/files/document/01-chapter1-ncci-medicare-policy-manual-2026-final.pdf"
+    },
+    "cms-wiser-guide": {
+      "effective": "2026-01-05",
+      "publisher": "CMS Innovation Center",
+      "revision": "7.0",
+      "title": "WISeR Model Provider and Supplier Operational Guide",
+      "url": "https://www.cms.gov/priorities/innovation/files/wiser-provider-supplier-guide.pdf"
+    },
+    "hl7-davinci-pas-2.2.1": {
+      "effective": "2026-01-01",
+      "publisher": "HL7 International",
+      "revision": "2.2.1",
+      "title": "HL7 FHIR Da Vinci Prior Authorization Support Implementation Guide",
+      "url": "http://hl7.org/fhir/us/davinci-pas"
+    },
+    "medverify-layer1-api": {
+      "effective": "2026-11-29",
+      "publisher": "MedVerify",
+      "revision": "medverify.check/v1",
+      "title": "MedVerify Layer 1 evaluation verifier request and response",
+      "url": null
+    },
+    "medverify-synthetic-ncci": {
+      "effective": "2026-07-01",
+      "expires": "2027-01-01",
+      "publisher": "MedVerify",
+      "quarters": {
+        "2026q3": {
+          "as_of": "2026-07-01",
+          "edit_graph_sha256": "a9ed01c7d1b9f4401a24ef520bde99c8c25cc426e455e8c862823cd8e5003c20",
+          "mue_sha256": "81b80cd4a0beb9e0c4e1f8bb72130b9611858d333877c601f7153ae5ccc2abff",
+          "ptp_sha256": "90de0284e448a0a8dc30b4bbbcb04b3548f3a73a477abd5aa54ab072a03cb4b5"
+        },
+        "2026q4": {
+          "as_of": "2026-10-01",
+          "edit_graph_sha256": "7858263fc0ae6138614dea255f4838e029a876905a25e005891a898665ef7b9d",
+          "mue_sha256": "5000c6ea249c4a0db29817e6c1ddb1562c1155bc7a147112188f9053d9120344",
+          "ptp_sha256": "4dacaa1bf9e22b7717448a02d2c95f69aefe201c7abc695e47991fbfe27f3637"
+        }
+      },
+      "revision": "2ec021dc849381e5769cd1475e926f46f973310e23952a603ecdc009496d8eae",
+      "title": "MedVerify synthetic NCCI PTP and MUE catalogs",
+      "url": null
+    },
+    "state-reviewer-statutes": {
+      "effective": "2019-09-01",
+      "publisher": "State legislatures of California, Texas and Washington",
+      "revision": "policy/state_hitl.toml",
+      "sha256": "2111aa1d613b3780d94e71daacc14e710c69577cde7ef2fa437289ba02194479",
+      "title": "State utilization review reviewer and automation requirements",
+      "url": null
+    },
+    "wiser-participant-gold-card": {
+      "effective": "2026-01-05",
+      "publisher": "Virtix Health",
+      "revision": "policy/wa_wiser.toml",
+      "sha256": "27b6549047bc88fb5104e13bd3fbe84f174f397b8e1b75785c54efb27ad97712",
+      "title": "WISeR participant gold carding program, Washington",
+      "url": "https://virtixhealth.com/wiser_model/wiser-information/gold-carding-program/"
+    }
+  },
+  "tool_schema_sha256": "8c03602c0e7bca2521e050001210633c0d103bf5604c30540a3b609c24d5091a"
+}

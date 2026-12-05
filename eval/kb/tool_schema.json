@@ -1,0 +1,47 @@
+{
+  "schema": "medverify.kb.tools/v1",
+  "tools": [
+    {
+      "name": "search_policy",
+      "description": "Search the open-book policy corpus (PAS 2.2.1, CMS decision timeframes, NCCI and MUE policy, WISeR, the epidural steroid injection LCD, state reviewer rules, ICD-10-CM and the synthetic edit catalogs). Returns the best matching clauses with their source, section, effective dates and a passage.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["query"],
+        "properties": {
+          "query": {"type": "string", "minLength": 1, "maxLength": 500},
+          "k": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5},
+          "as_of": {"type": "string", "format": "date", "description": "Return only clauses in effect on this date."}
+        }
+      }
+    },
+    {
+      "name": "lookup_icd10",
+      "description": "Look up one ICD-10-CM code in the release in force on the date of service. Accepts dotted or undotted upper-case codes. Reports whether the code is valid on a claim and its description.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "date_of_service"],
+        "properties": {
+          "code": {"type": "string", "minLength": 1, "maxLength": 10},
+          "date_of_service": {"type": "string", "format": "date"}
+        }
+      }
+    },
+    {
+      "name": "lookup_edit_table",
+      "description": "Read the synthetic NCCI edits in force on the date of service: the medically unlikely edit for a code and setting, and, when a second code is given, the procedure-to-procedure edits between the two codes in either order.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "date_of_service", "setting"],
+        "properties": {
+          "code": {"type": "string", "pattern": "^Y9[0-9]{3}$"},
+          "other_code": {"type": "string", "pattern": "^Y9[0-9]{3}$"},
+          "setting": {"type": "string", "enum": ["practitioner", "hospital", "dme"]},
+          "date_of_service": {"type": "string", "format": "date"}
+        }
+      }
+    }
+  ]
+}

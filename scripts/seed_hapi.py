@@ -6,6 +6,12 @@ synthetic values that cannot collide with issued numbers, displays and free text
 code systems (AMA CPT, SNOMED CT, ADA CDT) are removed, and narratives and embedded clinical
 notes are dropped. Entries are uploaded with PUT under their Synthea ids, so two seeds from the
 same inputs leave identical server content and the same fingerprint.
+
+Evaluation chart overlays (`--overlay`, transaction bundles written by
+`scripts/prepare_eval.py auditor`) go through the same scrubbing, reference rewriting and
+upload. Their generated DocumentReference and ImagingStudy resources are kept: they carry the
+evaluation chart, are original text, and are tagged as overlay content. Synthea's own clinical
+notes are still dropped.
 """
 
 from __future__ import annotations
@@ -20,6 +26,7 @@ import tarfile
 import time
 from collections import Counter
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 from sandbox_common import (
@@ -60,6 +67,9 @@ DROPPED_TYPES = frozenset(
     {"Claim", "ExplanationOfBenefit", "Provenance", "DocumentReference", "ImagingStudy", "Media"}
 )
 STATE_CODES = {"Washington": "WA"}
+OVERLAY_TAG = ("urn:medverify:eval:overlay", "chart-overlay")
+# Generated chart content an overlay may carry although Synthea's own copies are dropped.
+OVERLAY_KEPT_TYPES = frozenset({"DocumentReference", "ImagingStudy"})
 
 
 def luhn_check_digit(digits: str) -> str:
@@ -207,11 +217,19 @@ def to_transaction(bundle: JSONObject, index: dict[str, str], unresolved: Counte
     return {"resourceType": "Bundle", "type": "transaction", "entry": entries}
 
 
-def scrub_bundle(bundle: JSONObject, scrubber: Scrubber) -> JSONObject:
+def is_overlay(resource: JSONObject) -> bool:
+    tags = (resource.get("meta") or {}).get("tag") or []
+    return any((tag.get("system"), tag.get("code")) == OVERLAY_TAG for tag in tags if isinstance(tag, dict))
+
+
+def scrub_bundle(bundle: JSONObject, scrubber: Scrubber, *, overlay: bool = False) -> JSONObject:
     kept = []
     for entry in bundle.get("entry", []):
         resource = entry["resource"]
-        if resource["resourceType"] in DROPPED_TYPES:
+        if overlay and not is_overlay(resource):
+            raise SandboxError(f"overlay entry {resource_identity(resource)} lacks the overlay tag")
+        retained = overlay and resource["resourceType"] in OVERLAY_KEPT_TYPES
+        if resource["resourceType"] in DROPPED_TYPES and not retained:
             scrubber.stats[f"dropped_{resource['resourceType']}"] += 1
             continue
         kept.append({"fullUrl": entry.get("fullUrl"), "resource": scrubber.resource(resource)})
@@ -265,7 +283,16 @@ def synthea_arguments(patients: int, state: str, seed: int) -> list[str]:
     ]
 
 
-def prepare(raw_bundles: list[JSONObject], patients: int, state: str) -> tuple[list[JSONObject], Scrubber, Counter[str]]:
+def overlay_patients(overlays: list[JSONObject]) -> int:
+    return sum(1 for b in overlays for e in b.get("entry", []) if e["resource"]["resourceType"] == "Patient")
+
+
+def prepare(
+    raw_bundles: list[JSONObject],
+    patients: int,
+    state: str,
+    overlays: list[JSONObject] | None = None,
+) -> tuple[list[JSONObject], Scrubber, Counter[str]]:
     grouped: dict[str, list[JSONObject]] = {"organization": [], "practitioner": [], "patient": []}
     for bundle in raw_bundles:
         grouped[bundle_kind(bundle)].append(bundle)
@@ -273,6 +300,8 @@ def prepare(raw_bundles: list[JSONObject], patients: int, state: str) -> tuple[l
     grouped["patient"].sort(key=lambda bundle: patient_of(bundle)["id"])
     scrubber = Scrubber()
     ordered = [scrub_bundle(b, scrubber) for kind in ("organization", "practitioner", "patient") for b in grouped[kind]]
+    # Overlays come last, so they may refer to seeded resources as well as to their own entries.
+    ordered += [scrub_bundle(b, scrubber, overlay=True) for b in overlays or []]
     index = build_reference_index(ordered)
     unresolved: Counter[str] = Counter()
     transactions = [to_transaction(bundle, index, unresolved) for bundle in ordered]
@@ -300,6 +329,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--patients", type=int, required=True)
     parser.add_argument("--state", required=True, choices=sorted(STATE_CODES))
     parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--overlay", type=Path, action="append", default=[],
+                        help="evaluation chart overlay bundle to upload after the population")
     args = parser.parse_args(argv)
 
     started = time.monotonic()
@@ -313,13 +344,15 @@ def main(argv: list[str] | None = None) -> int:
                              capture=True, timeout=3600)
         generated = time.monotonic()
         raw = [bundle for _, bundle in read_synthea_tar(output)]
-        transactions, scrubber, unresolved = prepare(raw, args.patients, args.state)
+        overlays = [json.loads(path.read_text(encoding="utf-8")) for path in args.overlay]
+        transactions, scrubber, unresolved = prepare(raw, args.patients, args.state, overlays)
+        expected_patients = args.patients + overlay_patients(overlays)
         content_digest = hashlib.sha256(b"".join(canonical_json(t) for t in transactions)).hexdigest()
         upload(transactions)
         uploaded = time.monotonic()
         patients = count_patients()
-        if patients != args.patients:
-            raise SandboxError(f"HAPI holds {patients} patients after seeding, expected {args.patients}; "
+        if patients != expected_patients:
+            raise SandboxError(f"HAPI holds {patients} patients after seeding, expected {expected_patients}; "
                                "remove the sandbox volumes and seed an empty server")
         types = sorted({entry["resource"]["resourceType"] for t in transactions for entry in t["entry"]})
         fingerprint, counts = server_fingerprint(HAPI_BASE, types)
@@ -329,7 +362,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     manifest = {
-        "patients": args.patients,
+        "patients": expected_patients,
+        "synthea_patients": args.patients,
+        "overlays": [hashlib.sha256(canonical_json(bundle)).hexdigest() for bundle in overlays],
         "state": args.state,
         "seed": args.seed,
         "clinician_seed": CLINICIAN_SEED,

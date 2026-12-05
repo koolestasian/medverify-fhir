@@ -1,0 +1,32 @@
+# The trusted gateway is the agent's only route to the EHR, Layer 1 and the payer. It has no
+# network, a read-only root, and its own state volume the agent never mounts. The agent reaches
+# it through a Unix socket in a volume mounted read-only in the agent's container. The agent's
+# output directory is a volume the gateway mounts read-only: after the agent container stops,
+# Harbor's collect hook has the gateway archive it with its metadata intact and write the
+# trusted handoff. The verifier collects both archives from the gateway.
+services:
+  main:
+    depends_on: [gateway]
+    volumes:
+      - gateway-socket:/run/medverify-gateway:ro
+      - agent-out:/workspace/out
+  gateway:
+    build:
+      context: ./gateway
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    # Reads every file the agent left, whoever owns it; writes only its own volumes.
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    command: ["python", "-m", "eval.gateway.server", "serve", "--config", "/etc/medverify-gateway/gateway.json"]
+    volumes:
+      - gateway-socket:/run/medverify-gateway
+      - gateway-state:/var/lib/medverify
+      - agent-out:/agent-out:ro
+
+volumes:
+  gateway-socket:
+  gateway-state:
+  agent-out:

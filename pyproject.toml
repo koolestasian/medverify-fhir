@@ -26,6 +26,16 @@ dev = [
     "ruff>=0.17",
     "types-psutil",
 ]
+# Offline Layer 2 auditing and the open-book knowledge base.
+eval = [
+    "numpy>=2.3",
+    "sentencepiece>=0.2.1",
+    "torch>=2.9",
+    "transformers>=4.57,<5",
+]
+# The Harbor task runner. On Windows it runs inside WSL, beside the Linux Docker engine, from an
+# environment that installs this group alone.
+harbor = ["harbor==0.27.0; python_version >= '3.12'"]
 
 [tool.maturin]
 manifest-path = "crates/medverify-py/Cargo.toml"
@@ -37,6 +47,7 @@ features = ["extension-module"]
 include = [{ path = "policy/*.toml", format = "sdist" }]
 
 [tool.uv]
+default-groups = ["dev", "eval", "harbor"]
 cache-keys = [
     { file = "pyproject.toml" },
     { file = "Cargo.toml" },
@@ -49,8 +60,21 @@ cache-keys = [
     { file = "python/**/py.typed" },
 ]
 
+[tool.pytest.ini_options]
+# The evaluation suites under eval/tests need models, Docker and Harbor; gates name them explicitly.
+testpaths = ["tests"]
+
 [tool.mypy]
 strict = true
 
 [tool.ruff]
 target-version = "py311"
+
+# CPU builds keep the NLI auditor and retrieval deterministic and avoid multi-gigabyte CUDA wheels.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }

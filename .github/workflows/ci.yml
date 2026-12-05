@@ -173,12 +173,46 @@ jobs:
           uv run --locked mypy --strict scripts/sandbox_common.py scripts/fetch_sandbox.py scripts/seed_hapi.py
           scripts/check_reset.py scripts/run_inferno.py scripts/inspect_release.py scripts/prepare_eval.py
       - run: uv run --locked ruff check .
+      - name: Evaluation checks that need no models, Docker or Harbor
+        run: |
+          uv run --locked python -m eval.kb.build manifest --check
+          uv run --locked pytest -q eval/tests/test_factgraph.py eval/tests/test_metrics.py
+          uv run --locked mypy --strict eval/ --exclude 'eval/tests/'
       - name: Source distribution builds alone
         run: bash scripts/check_sdist.sh "$RUNNER_TEMP/sdist-check"
       - name: Inspect the sdist and wheel
         run: >-
           uv run --locked python scripts/inspect_release.py
           "$RUNNER_TEMP"/sdist-check/dist/*.tar.gz "$RUNNER_TEMP"/sdist-check/wheel/*.whl
+
+  eval-v3b:
+    # The V3-B exit gate (docs/LAYER2.md): every eval/tests suite, including the real Harbor,
+    # gateway and sandbox legs. Harbor runs natively on the Linux runner.
+    needs: hygiene
+    if: needs.hygiene.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
+      - run: uv run --locked maturin develop --release
+      - name: Prepare Layer 1 inputs, pinned models, the disposable sandbox, Harbor and both images
+        run: uv run --locked python scripts/prepare_eval.py auditor
+      - name: Fact graphs and the knowledge base
+        run: uv run --locked pytest -q eval/tests/test_factgraph.py eval/tests/test_kb_parity.py
+      - name: Auditor, entailment, metrics and the gateway
+        run: >-
+          uv run --locked pytest -q eval/tests/test_auditor.py eval/tests/test_entailment.py
+          eval/tests/test_metrics.py eval/tests/test_gateway.py
+      - name: Sandbox overlays and the Harbor verifier boundary
+        run: uv run --locked pytest -q eval/tests/test_hapi_overlay_reset.py eval/tests/test_harbor_isolation.py
+      - run: uv run --locked python scripts/inspect_release.py data eval/kb/corpus
+      - name: Stop the disposable sandbox
+        if: always()
+        run: uv run --locked python -c "from eval import sandbox; sandbox.compose('down', '--volumes', '--remove-orphans')"
 
   python-free-threaded:
     needs: hygiene
@@ -194,7 +228,7 @@ jobs:
       - name: Bindings on CPython 3.14t
         env:
           UV_PROJECT_ENVIRONMENT: .venv-ft
-        run: uv run --locked --python 3.14t pytest -q tests/test_bindings.py tests/test_policy_bindings.py
+        run: uv run --locked --no-group eval --no-group harbor --python 3.14t pytest -q tests/test_bindings.py tests/test_policy_bindings.py
 
   windows:
     # The daemon's Windows build: the audit-storage owner, DACL and parent policy, its tests,

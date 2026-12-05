@@ -15,7 +15,7 @@ use ed25519_dalek::SigningKey;
 use medverify_core::fhir_pas::parse_json;
 use medverify_core::receipt::eval::{
     eval_commitment, eval_commitment_bytes, sign_eval, valid_token, EvalOutcome, EvalPayload,
-    EVAL_SCHEMA_VERSION,
+    EVAL_SCHEMA_VERSION, MAX_SAFE_INTEGER,
 };
 use medverify_core::receipt::SecretNonce;
 use serde_json::{json, Map, Value};
@@ -27,7 +27,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 #[cfg(unix)]
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 pub const API: &str = "medverify.check/v1";
 const MAX_HEAD_BYTES: usize = 16 * 1024;
@@ -277,19 +277,26 @@ fn failure_body(failure: Failure) -> Value {
 struct Check {
     run: String,
     attempt: String,
+    /// The attempt's time on the episode clock, in whole seconds since the Unix epoch, as the
+    /// trusted runner recorded it. The receipt is issued at this time; the host clock is never
+    /// read, so a receipt cannot carry a time outside the episode the runner recorded.
+    episode_at: u64,
+    /// The same instant as a timestamp: clinical timeliness is assessed at it.
+    assessed_at: jiff::Timestamp,
     checks: Vec<Domain>,
     level: Level,
     bindings: Bindings,
     candidate: Map<String, Value>,
 }
 
-const REQUEST_FIELDS: [&str; 7] = [
+const REQUEST_FIELDS: [&str; 8] = [
     "api",
     "attempt",
     "bindings",
     "candidate",
     "checks",
     "diagnostic_level",
+    "episode_at",
     "run",
 ];
 
@@ -397,6 +404,17 @@ fn parse_check(body: &[u8], configured: Level) -> Result<Check, Failure> {
             .ok_or(Failure::BadRequest)
     };
     let (run, attempt) = (token("run")?, token("attempt")?);
+    // Required: a non-negative whole second that the assessment clock can represent (through
+    // the year 9999), which is also below 2^53, so it survives JCS unchanged.
+    let episode_at = object
+        .get("episode_at")
+        .and_then(Value::as_u64)
+        .filter(|seconds| *seconds <= MAX_SAFE_INTEGER)
+        .ok_or(Failure::BadRequest)?;
+    let assessed_at = i64::try_from(episode_at)
+        .ok()
+        .and_then(|seconds| jiff::Timestamp::from_second(seconds).ok())
+        .ok_or(Failure::BadRequest)?;
     let mut checks = Vec::new();
     for check in object
         .get("checks")
@@ -442,6 +460,8 @@ fn parse_check(body: &[u8], configured: Level) -> Result<Check, Failure> {
     Ok(Check {
         run,
         attempt,
+        episode_at,
+        assessed_at,
         checks,
         level,
         bindings,
@@ -462,6 +482,7 @@ impl Daemon {
                         domain,
                         check.candidate.get(domain.as_str()),
                         &check.bindings,
+                        check.assessed_at,
                     );
                     // A domain that evaluated nothing has nothing to attest: it fails.
                     if result.evaluated == 0 && result.violations.is_empty() {
@@ -516,10 +537,8 @@ impl Daemon {
             input_commitment: eval_commitment_bytes(&nonce, b"MedVerify eval input v2\0", body),
             verdict_commitment: eval_commitment(&nonce, b"MedVerify eval verdict v2\0", &verdict)
                 .map_err(|_| Failure::Internal)?,
-            issued_at: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(|_| Failure::Internal)?
-                .as_secs(),
+            // The episode clock, from the trusted runner; never the host clock.
+            issued_at: check.episode_at,
             elapsed_us: u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX),
         };
         // The signer refuses a pass without work in every selected domain.
@@ -789,8 +808,8 @@ mod tests {
     fn check_requests_accept_only_runner_fields_and_bounded_levels() {
         let digest = "ab".repeat(32);
         let claim = |name: &str| json!({"claim": name, "lines": [digest.clone(), digest.clone()]});
-        let base = json!({"api": API, "run": "r1", "attempt": "a1", "checks": ["ncci"],
-            "bindings": {"ncci_claims": [claim("c1")]}, "candidate": {}});
+        let base = json!({"api": API, "run": "r1", "attempt": "a1", "episode_at": 1_793_638_800u64,
+            "checks": ["ncci"], "bindings": {"ncci_claims": [claim("c1")]}, "candidate": {}});
         let parse = |value: &Value| parse_check(value.to_string().as_bytes(), Level::L2);
         let parsed = parse(&base).unwrap();
         // Repeated digests are separate occurrences of identical lines.
@@ -832,8 +851,8 @@ mod tests {
         unneeded["checks"] = json!(["pas"]);
         assert_eq!(parse(&unneeded).err(), Some(Failure::BadRequest));
         // The observed PAS request binds `pas` and `cms_timeline`, and only them.
-        let pas = json!({"api": API, "run": "r1", "attempt": "a1", "checks": ["pas"],
-            "bindings": {"pas_request": digest.clone()}, "candidate": {}});
+        let pas = json!({"api": API, "run": "r1", "attempt": "a1", "episode_at": 1_793_638_800u64,
+            "checks": ["pas"], "bindings": {"pas_request": digest.clone()}, "candidate": {}});
         assert_eq!(parse(&pas).unwrap().bindings.pas_request, Some([0xab; 32]));
         for checks in [json!(["cms_timeline"]), json!(["pas", "cms_timeline"])] {
             let mut selected = pas.clone();
@@ -891,6 +910,46 @@ mod tests {
         wrong = base.clone();
         wrong["run"] = json!("has space");
         assert_eq!(parse(&wrong).err(), Some(Failure::BadRequest));
+    }
+
+    #[test]
+    fn check_requests_require_the_runners_episode_time() {
+        // Regression: receipts were stamped with the host clock, so a receipt could carry a
+        // time outside the episode the runner recorded.
+        let digest = "ab".repeat(32);
+        let base = json!({"api": API, "run": "r1", "attempt": "a1", "episode_at": 1_793_638_800u64,
+            "checks": ["pas"], "bindings": {"pas_request": digest}, "candidate": {}});
+        let parse = |value: &Value| parse_check(value.to_string().as_bytes(), Level::L2);
+        let last = u64::try_from(jiff::Timestamp::MAX.as_second()).unwrap();
+        assert!(last < MAX_SAFE_INTEGER);
+        assert_eq!(parse(&base).unwrap().episode_at, 1_793_638_800);
+        let mut missing = base.clone();
+        missing.as_object_mut().unwrap().remove("episode_at");
+        assert_eq!(parse(&missing).err(), Some(Failure::BadRequest));
+        for value in [
+            json!(-1),
+            json!(1.5),
+            json!("1793638800"),
+            json!(null),
+            json!(MAX_SAFE_INTEGER + 1),
+            // Audit 2, P1-4: the episode time is also the assessment instant, so it must be a
+            // time the clock can represent.
+            json!(MAX_SAFE_INTEGER),
+            json!(last + 1),
+        ] {
+            let mut bad = base.clone();
+            bad["episode_at"] = value.clone();
+            assert_eq!(parse(&bad).err(), Some(Failure::BadRequest), "{value}");
+        }
+        let mut edge = base.clone();
+        edge["episode_at"] = json!(last);
+        let parsed = parse(&edge).unwrap();
+        assert_eq!(parsed.episode_at, last);
+        assert_eq!(
+            parsed.assessed_at.as_second(),
+            jiff::Timestamp::MAX.as_second()
+        );
+        assert_eq!(parse(&base).unwrap().assessed_at.as_second(), 1_793_638_800);
         assert_eq!(
             parse_check(br#"{"api":"medverify.check/v1","api":"x"}"#, Level::L2).err(),
             Some(Failure::BadRequest)

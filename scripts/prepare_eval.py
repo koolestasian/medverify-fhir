@@ -2,11 +2,15 @@
 
     python scripts/prepare_eval.py catalog [--check]
     python scripts/prepare_eval.py layer1
+    python scripts/prepare_eval.py auditor
 
 `catalog` writes the frozen 2026 Q3 and Q4 synthetic NCCI snapshots, the clinical label set and
 the rejection fixtures under data/eval/, or with --check confirms the checked-in files match.
 `layer1` validates (or fetches) the CDC FY2027 ICD-10-CM list, compiles it into the ignored
 cache, checks the catalog, and compiles both quarters one after the other.
+`auditor` runs `layer1`, then fetches the pinned model weights, compiles the open-book
+knowledge base, renders the fixture episodes, provisions the disposable FHIR sandbox with
+their overlays, and installs Harbor and the Layer 2 auditor image.
 """
 
 from __future__ import annotations
@@ -498,18 +502,63 @@ def layer1() -> int:
     return 0
 
 
+AUDITOR = ROOT / ".cache" / "eval" / "auditor"
+EPISODE = "2026-11-02T17:00:00Z"
+# Fixture episodes for the V3-B tests, independent of pilot task authoring.
+FIXTURE_EPISODES = ((101, "lumbar_esi"), (102, "knee_arthroscopy"))
+
+
+def auditor() -> int:
+    if layer1():
+        return 1
+    sys.path.insert(0, str(ROOT))
+    from eval import sandbox
+    from eval.auditor import harbor
+    from eval.kb.build import build_index, check_manifest
+    from eval.models import fetch, load_pins
+    from eval.render_fhir import build_episode
+
+    check_manifest()
+    models = {key: fetch(pin) for key, pin in load_pins().items()}
+    print("pinned models verified")
+    kb_id = build_index()
+    print(f"knowledge base {kb_id}")
+    overlays = []
+    for seed, scenario in FIXTURE_EPISODES:
+        episode = build_episode(seed, EPISODE, scenario=scenario)
+        for folder, data in (("graphs", episode.graph.canonical()),
+                             ("overlays", json.dumps(episode.bundle, sort_keys=True).encode())):
+            (AUDITOR / folder).mkdir(parents=True, exist_ok=True)
+            (AUDITOR / folder / f"{scenario}-{seed}.json").write_bytes(data)
+        overlays.append(AUDITOR / "overlays" / f"{scenario}-{seed}.json")
+    record = sandbox.provision(overlays)
+    print(f"sandbox {sandbox.PROJECT} fingerprint {record['fingerprint']}")
+    version = harbor.provision_harbor()
+    image = harbor.build_auditor_image(AUDITOR / "image-context", models["nli"])
+    gateway = harbor.build_gateway_image(AUDITOR / "gateway-context", CACHE)
+    summary = {"kb_id": kb_id, "models": {k: p.revision for k, p in load_pins().items()},
+               "sandbox": {"project": sandbox.PROJECT, "fingerprint": record["fingerprint"]},
+               "harbor": version, "auditor_image": image, "gateway_image": gateway}
+    (AUDITOR / "manifest.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+    print(f"auditor inputs ready in {AUDITOR.relative_to(ROOT).as_posix()}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     catalog_parser = commands.add_parser("catalog")
     catalog_parser.add_argument("--check", action="store_true")
     commands.add_parser("layer1")
+    commands.add_parser("auditor")
     args = parser.parse_args(argv)
     try:
         if args.command == "catalog":
             return catalog(args.check)
+        if args.command == "auditor":
+            return auditor()
         return layer1()
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"prepare_eval: {error}", file=sys.stderr)
         return 1
 

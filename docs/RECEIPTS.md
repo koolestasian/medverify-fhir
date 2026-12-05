@@ -58,6 +58,6 @@ It then checks the signature with `ed25519-dalek`'s `verify_strict` over the byt
 | `finding_codes` | Unique diagnostic codes, sorted |
 | `input_commitment` | HMAC-SHA-256 under the receipt's nonce of `MedVerify eval input v2`, a zero byte, and the request body exactly as received |
 | `verdict_commitment` | The same with `MedVerify eval verdict v2` and the RFC 8785 form of the full violation list; a value with a number RFC 8785 cannot carry exactly is refused |
-| `issued_at`, `elapsed_us` | Issue time in Unix seconds and evaluation time in microseconds, each at most 2^53 - 1 |
+| `issued_at`, `elapsed_us` | Issue time on the runner's episode clock in Unix seconds (the request's `episode_at`; the daemon never reads its host clock for it) and evaluation time in microseconds, each at most 2^53 - 1 |
 
 The daemon publishes each receipt with its opening as one audit directory, `<receipt_sha256>/receipt.cose` and `<receipt_sha256>/opening.json`. [Trusted storage](LAYER1.md#trusted-storage)
