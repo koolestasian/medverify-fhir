@@ -1,5 +1,6 @@
 use crate::claim::{
-    fits_service, group_lines, ClaimLine, EvaluationError, EvidenceBasis, Modifier, ServiceDay,
+    fits_service, group_lines, identifies_site, ClaimLine, EvaluationError, EvidenceBasis,
+    Modifier, ServiceDay,
 };
 use crate::index::MmapPtpIndex;
 
@@ -14,6 +15,7 @@ pub enum PtpOutcome {
 pub enum ModifierIssueKind {
     MissingEvidence,
     WrongService,
+    SameSite,
     MoreSpecificModifierRequired(Modifier),
 }
 
@@ -146,11 +148,16 @@ fn specific_modifier(
                 (more_specific
                     && evidence.related_line_id == other.id
                     && required_evidence(specific) == Some(evidence.basis)
-                    && fits_service(specific, line))
+                    && fits_service(specific, line)
+                    && !same_site(specific, evidence.basis, other))
                 .then_some(specific)
             })
         })
         .min()
+}
+
+fn same_site(modifier: Modifier, basis: EvidenceBasis, other: &ClaimLine<'_>) -> bool {
+    basis == EvidenceBasis::AnatomicSite && identifies_site(other, modifier)
 }
 
 fn check_modifiers(
@@ -167,15 +174,17 @@ fn check_modifiers(
             ModifierIssueKind::WrongService
         } else if let Some(specific) = specific_modifier(modifier, line, other) {
             ModifierIssueKind::MoreSpecificModifierRequired(specific)
-        } else if line.modifier_evidence.iter().any(|evidence| {
+        } else if !line.modifier_evidence.iter().any(|evidence| {
             evidence.related_line_id == other.id
                 && evidence.modifier == modifier
                 && evidence.basis == basis
         }) {
+            ModifierIssueKind::MissingEvidence
+        } else if same_site(modifier, basis, other) {
+            ModifierIssueKind::SameSite
+        } else {
             supported = true;
             continue;
-        } else {
-            ModifierIssueKind::MissingEvidence
         };
         issues.push(ModifierIssue {
             line_id: line.id,

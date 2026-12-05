@@ -68,6 +68,7 @@ impl From<PtpFinding<'_>> for Pair {
                     let (kind, required_modifier) = match issue.kind {
                         ModifierIssueKind::MissingEvidence => ("missing_evidence", None),
                         ModifierIssueKind::WrongService => ("wrong_service", None),
+                        ModifierIssueKind::SameSite => ("same_site", None),
                         ModifierIssueKind::MoreSpecificModifierRequired(m) => {
                             ("more_specific_modifier_required", Some(ascii(m.bytes())))
                         }

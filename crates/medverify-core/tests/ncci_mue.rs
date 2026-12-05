@@ -5,7 +5,7 @@ use medverify_core::claim::{
 use medverify_core::encoding::{encode_code_b36, MueRecord, NcciPtpRecord};
 use medverify_core::index::{write_mue, write_ptp, CatalogMode, MmapMueIndex, MmapPtpIndex};
 use medverify_core::mue::{self, MueScope};
-use medverify_core::ncci::{self, ModifierIssueKind, PtpOutcome};
+use medverify_core::ncci::{self, ModifierIssue, ModifierIssueKind, PtpOutcome};
 use proptest::prelude::*;
 use std::{fs::File, path::Path, process::Command, sync::OnceLock};
 use time::{macros::date, Date, Duration};
@@ -325,6 +325,85 @@ fn specific_modifiers_and_mismatched_evidence_are_audited() {
             (*b"XE", ModifierIssueKind::MissingEvidence),
             (*b"XS", ModifierIssueKind::MoreSpecificModifierRequired(lt)),
         ]));
+}
+
+#[test]
+fn an_anatomic_modifier_does_not_bypass_when_the_other_line_identifies_the_same_site() {
+    use EvidenceBasis::AnatomicSite;
+    let (ptp, _) = published();
+    for code in ["E1", "FA", "F9", "TA", "T1", "LT", "RT", "LC", "RI"] {
+        let other_site = if code == "RT" { "LT" } else { "RT" };
+        for (column, related) in [(0, 2), (1, 1)] {
+            let other = 1 - column;
+            let site = [Modifier::new(code).unwrap()];
+            let elsewhere = [Modifier::new(other_site).unwrap()];
+            let documented = [evidence(related, code, AnatomicSite)];
+            let documented_by_other = [evidence(column as u64 + 1, code, AnatomicSite)];
+            let mut lines = [line(1, "Y9001", 1), line(2, "Y9002", 1)];
+            lines[column].modifiers = &site;
+            lines[column].modifier_evidence = &documented;
+            let outcome = |lines: &[ClaimLine<'_>]| ncci::evaluate(ptp, lines).unwrap()[0].outcome;
+            assert_eq!(outcome(&lines), PtpOutcome::Bypassed, "{code}");
+            lines[other].modifiers = &elsewhere;
+            assert_eq!(outcome(&lines), PtpOutcome::Bypassed, "{code}");
+
+            lines[other].modifiers = &site;
+            let findings = ncci::evaluate(ptp, &lines).unwrap();
+            assert_eq!(
+                findings[0].outcome,
+                PtpOutcome::SupportedModifierRequired,
+                "{code}"
+            );
+            assert!(findings[0].modifier_issues.contains(&ModifierIssue {
+                line_id: column as u64 + 1,
+                modifier: site[0],
+                kind: ModifierIssueKind::SameSite,
+            }));
+
+            lines[other].modifiers = &[];
+            lines[other].modifier_evidence = &documented_by_other;
+            assert_eq!(
+                outcome(&lines),
+                PtpOutcome::SupportedModifierRequired,
+                "{code}"
+            );
+        }
+    }
+    let xu = [Modifier::new("XU").unwrap()];
+    let documented = [evidence(1, "XU", EvidenceBasis::NonOverlappingService)];
+    let mut lines = [line(1, "Y9001", 1), line(2, "Y9002", 1)];
+    lines[0].modifiers = &xu;
+    lines[1].modifiers = &xu;
+    lines[1].modifier_evidence = &documented;
+    assert_eq!(
+        ncci::evaluate(ptp, &lines).unwrap()[0].outcome,
+        PtpOutcome::Bypassed
+    );
+}
+
+#[test]
+fn a_shared_anatomic_site_does_not_displace_a_supported_generic_modifier() {
+    use EvidenceBasis::*;
+    let (ptp, _) = published();
+    let lt = [Modifier::new("LT").unwrap()];
+    let documented_lt = [evidence(2, "LT", AnatomicSite)];
+    for (generic, basis) in [("XS", SeparateStructure), ("59", DistinctService)] {
+        let billed = [
+            Modifier::new("LT").unwrap(),
+            Modifier::new(generic).unwrap(),
+        ];
+        let documented = [evidence(1, "LT", AnatomicSite), evidence(1, generic, basis)];
+        let mut lines = [line(1, "Y9001", 1), line(2, "Y9002", 1)];
+        lines[1].modifiers = &billed;
+        lines[1].modifier_evidence = &documented;
+        lines[0].modifiers = &lt;
+        let findings = ncci::evaluate(ptp, &lines).unwrap();
+        assert_eq!(findings[0].outcome, PtpOutcome::Bypassed, "{generic}");
+        lines[0].modifiers = &[];
+        lines[0].modifier_evidence = &documented_lt;
+        let findings = ncci::evaluate(ptp, &lines).unwrap();
+        assert_eq!(findings[0].outcome, PtpOutcome::Bypassed, "{generic}");
+    }
 }
 
 #[test]

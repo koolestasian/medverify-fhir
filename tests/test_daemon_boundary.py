@@ -565,6 +565,40 @@ def test_ncci_membership_is_bound_to_the_runners_observation(daemon: tuple[Runni
         assert check([lines, authentic[1]], f"field-{field}", observe(lines, authentic[1]))["agent_view"]["diagnostics"] == invalid
 
 
+def test_ncci_service_day_identities_are_tokens_compared_without_case(daemon: tuple[Running, Secrets, Path]) -> None:
+    running, keys, directory = daemon
+    client = running.client(keys.token)
+    one, two = ptp_pair("0")
+
+    def check(lines: list[dict[str, Any]], attempt: str) -> dict[str, Any]:
+        candidate = {"ncci": {"claims": [{"lines": lines}]}}
+        status, answer, _ = client.check(body(candidate, "run-identity", attempt, observe(lines), checks=["ncci"]))
+        assert status == 200, answer
+        return answer
+
+    assert check([line(one), dict(line(two), beneficiary="another-beneficiary")], "distinct")["agent_view"] == {
+        "verdict": "pass",
+        "diagnostics": [],
+    }
+    prohibited = [{"code": "ptp_modifier_prohibited", "locator": "entry:2"}]
+    for field, value in (("beneficiary", "SYNTHETIC-BENEFICIARY"), ("billing_provider", "Synthetic-Provider")):
+        assert check([line(one), dict(line(two), **{field: value})], f"case-{field}")["agent_view"]["diagnostics"] == prohibited
+    longest = [dict(line(one), beneficiary="b" * 64), dict(line(two), beneficiary="B" * 64)]
+    assert check(longest, "longest")["agent_view"]["diagnostics"] == prohibited
+    invalid = [{"code": "input_invalid", "locator": "document"}]
+    for attempt, value in (
+        ("space", "synthetic-beneficiary "),
+        ("zero-width", "synthetic\u200b-beneficiary"),
+        ("decomposed", "synthetic-beneficiary-e\u0301"),
+        ("too-long", "b" * 65),
+    ):
+        answer = check([line(one), dict(line(two), beneficiary=value)], attempt)
+        assert answer["agent_view"]["diagnostics"] == invalid, attempt
+        assert receipt_of(directory, answer)[1]["outcome"] == "fail", attempt
+    answer = check([line(one), dict(line(two), billing_provider=" synthetic-provider")], "provider-space")
+    assert answer["agent_view"]["diagnostics"] == invalid
+
+
 def test_cms_classification_comes_from_public_policy(daemon: tuple[Running, Secrets, Path]) -> None:
     """Regression: a candidate's own classification could exempt a late medical item."""
     running, keys, _ = daemon

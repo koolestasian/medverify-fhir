@@ -33,7 +33,7 @@ class ModifierIssue(TypedDict):
     line_id: int
     modifier: str
     kind: Literal[
-        "missing_evidence", "wrong_service", "more_specific_modifier_required"
+        "missing_evidence", "wrong_service", "same_site", "more_specific_modifier_required"
     ]
     required_modifier: str | None
 

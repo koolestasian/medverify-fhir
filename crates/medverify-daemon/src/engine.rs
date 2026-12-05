@@ -15,6 +15,7 @@ use medverify_core::mue::{self, MueScope};
 use medverify_core::ncci::{self, PtpOutcome};
 use medverify_core::receipt::eval::{
     eval_index_digest, eval_policy_digest, lossless_numbers, ncci_line_digest, pas_request_digest,
+    valid_token,
 };
 use medverify_core::wiser;
 use serde::de::DeserializeOwned;
@@ -822,14 +823,14 @@ impl LineInput {
         total: u64,
         (first, last): (time::Date, time::Date),
     ) -> Option<OwnedLine> {
-        if self.beneficiary.trim().is_empty() || self.billing_provider.trim().is_empty() {
+        if !valid_token(&self.beneficiary) || !valid_token(&self.billing_provider) {
             return None;
         }
         let date = parse_date(&self.date).filter(|date| (first..=last).contains(date))?;
         Some(OwnedLine {
             id,
-            beneficiary: self.beneficiary.clone(),
-            billing_provider: self.billing_provider.clone(),
+            beneficiary: self.beneficiary.to_ascii_uppercase(),
+            billing_provider: self.billing_provider.to_ascii_uppercase(),
             date: ServiceDate::new(date)?,
             setting: match self.setting.as_str() {
                 "practitioner" => Setting::Practitioner,

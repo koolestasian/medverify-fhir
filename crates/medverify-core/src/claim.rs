@@ -129,6 +129,16 @@ pub(crate) fn fits_service(modifier: Modifier, line: &ClaimLine<'_>) -> bool {
     }
 }
 
+/// Whether `line` identifies the anatomic site `modifier` names, by billing the modifier or by
+/// documenting it with anatomic-site evidence.
+pub(crate) fn identifies_site(line: &ClaimLine<'_>, modifier: Modifier) -> bool {
+    line.modifiers.contains(&modifier)
+        || line
+            .modifier_evidence
+            .iter()
+            .any(|e| e.modifier == modifier && e.basis == EvidenceBasis::AnatomicSite)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EvaluationError<'a> {
     DuplicateLineId {

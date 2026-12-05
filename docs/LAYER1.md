@@ -66,6 +66,8 @@ Any other top-level field is refused, as is a candidate entry that is not a doma
 A communicated decision belongs to one request item: `events` holds at most one entry per item sequence, an item without an entry is assessed as awaiting a decision, and an entry for a sequence the request lacks, or a second entry for the same item, makes the candidate `input_invalid`. Pre-release change: the earlier single `event`, which applied one decision to every item, is refused.
 
 Every NCCI line's `date` must fall within the configured quarter (2026q3: July 1 to September 30, 2026; 2026q4: October 1 to December 31, 2026), because another quarter's edits differ. A line dated outside it makes the candidate `input_invalid` rather than being checked against the wrong catalog.
+
+An NCCI line's `beneficiary` and `billing_provider` are each 1 to 64 ASCII letters, digits, `.`, `_` or `-`, and lines are grouped into service days by them without regard to case, so `b1` and `B1` are one beneficiary. Any other value makes the candidate `input_invalid`. Pre-release change: other values were accepted and compared byte for byte, so a second spelling of one identity split a service day.
 | `wiser` | `services` with the stated route, `decision` with the stated line outcomes, `utns` | Washington WISeR routing, roles, partial affirmation and UTNs |
 | `state_reviewer` | `reviews` | Dated state reviewer and automation rules |
 

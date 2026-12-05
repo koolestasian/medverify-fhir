@@ -97,6 +97,18 @@ def test_synthetic_ptp_target_modifier_evidence_and_liability(engine):
         assert engine.evaluate(pair)["ptp"][0]["outcome"] == outcome
 
 
+def test_an_anatomic_modifier_on_both_lines_reports_the_same_site(engine):
+    site = ModifierEvidence(1, "LT", "anatomic_site")
+    two = line(2, "Y9002", modifiers=["LT"], modifier_evidence=[site])
+    assert engine.evaluate([line(1, "Y9001"), two])["ptp"][0]["outcome"] == "bypassed"
+    [finding] = engine.evaluate([line(1, "Y9001", modifiers=["LT"]), two])["ptp"]
+    assert finding["outcome"] == "supported_modifier_required"
+    assert finding["modifier_issues"] == [
+        {"line_id": 1, "modifier": "LT", "kind": "missing_evidence", "required_modifier": None},
+        {"line_id": 2, "modifier": "LT", "kind": "same_site", "required_modifier": None},
+    ]
+
+
 def test_synthetic_mue_scopes_totals_and_group_isolation(engine):
     lines = [
         line(5, "Y9031", 2, abn_liability_shift_attempted=True),

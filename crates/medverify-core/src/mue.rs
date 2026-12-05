@@ -1,6 +1,6 @@
 use crate::claim::{
-    fits_service, group_lines, ClaimLine, EvaluationError, EvidenceBasis, Modifier,
-    ModifierEvidence, ProcedureCode, ServiceDay, ServiceKind,
+    fits_service, group_lines, identifies_site, ClaimLine, EvaluationError, EvidenceBasis,
+    Modifier, ModifierEvidence, ProcedureCode, ServiceDay, ServiceKind,
 };
 use crate::encoding::MueRecord;
 use crate::index::MmapMueIndex;
@@ -275,16 +275,6 @@ fn repeat_basis(modifier: Modifier) -> Option<EvidenceBasis> {
 
 fn is_repeat(modifier: Modifier) -> bool {
     matches!(&modifier.0, b"76" | b"77" | b"91")
-}
-
-/// Whether `line` identifies the anatomic site `modifier` names, by billing the modifier or by
-/// documenting it with anatomic-site evidence.
-fn identifies_site(line: &ClaimLine<'_>, modifier: Modifier) -> bool {
-    line.modifiers.contains(&modifier)
-        || line
-            .modifier_evidence
-            .iter()
-            .any(|e| e.modifier == modifier && e.basis == EvidenceBasis::AnatomicSite)
 }
 
 /// Whether `modifier` with `basis` can separate `line` from `other`. Repeat modifiers cannot
