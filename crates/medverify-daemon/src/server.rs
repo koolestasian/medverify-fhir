@@ -438,11 +438,12 @@ fn parse_check(body: &[u8], configured: Level) -> Result<Check, Failure> {
         }
     };
     let bindings = parse_bindings(object.get("bindings"), &checks)?;
-    let candidate = object
-        .get("candidate")
-        .and_then(Value::as_object)
-        .ok_or(Failure::BadRequest)?
-        .clone();
+    let Value::Object(mut object) = value else {
+        return Err(Failure::BadRequest);
+    };
+    let Some(Value::Object(candidate)) = object.remove("candidate") else {
+        return Err(Failure::BadRequest);
+    };
     if candidate
         .keys()
         .any(|key| Domain::parse(key).is_none_or(|domain| !checks.contains(&domain)))
