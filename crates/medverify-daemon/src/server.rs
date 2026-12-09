@@ -254,6 +254,13 @@ fn read_request(stream: &mut impl Phases, max_body: usize) -> Result<Request, Fa
     Ok(request)
 }
 
+fn is_json(content_type: &str) -> bool {
+    let (media_type, _) = content_type.split_once(';').unwrap_or((content_type, ""));
+    media_type
+        .trim_end_matches([' ', '\t'])
+        .eq_ignore_ascii_case("application/json")
+}
+
 /// Write the whole response in one call, so it is not split into many small segments.
 fn respond(stream: &mut impl Write, status: (u16, &str), body: &Value) -> io::Result<()> {
     let body = serde_json::to_vec(body).map_err(io::Error::other)?;
@@ -431,12 +438,16 @@ fn parse_check(body: &[u8], configured: Level) -> Result<Check, Failure> {
         }
     };
     let bindings = parse_bindings(object.get("bindings"), &checks)?;
-    let candidate = object
-        .get("candidate")
-        .and_then(Value::as_object)
-        .ok_or(Failure::BadRequest)?
-        .clone();
-    if candidate.keys().any(|key| Domain::parse(key).is_none()) {
+    let Value::Object(mut object) = value else {
+        return Err(Failure::BadRequest);
+    };
+    let Some(Value::Object(candidate)) = object.remove("candidate") else {
+        return Err(Failure::BadRequest);
+    };
+    if candidate
+        .keys()
+        .any(|key| Domain::parse(key).is_none_or(|domain| !checks.contains(&domain)))
+    {
         return Err(Failure::BadRequest);
     }
     Ok(Check {
@@ -564,11 +575,7 @@ impl Daemon {
                     .and_then(|value| value.strip_prefix(b"Bearer "));
                 if !token.is_some_and(|token| self.config.token_matches(token)) {
                     Err(Failure::Unauthorized)
-                } else if request
-                    .content_type
-                    .as_deref()
-                    .is_none_or(|kind| !kind.eq_ignore_ascii_case("application/json"))
-                {
+                } else if !request.content_type.as_deref().is_some_and(is_json) {
                     Err(Failure::BadRequest)
                 } else {
                     self.check(&request.body)
@@ -642,7 +649,10 @@ impl Daemon {
             }
             #[cfg(unix)]
             Listen::Unix(path) => {
+                use crate::audit::{unix, unix_refusal};
                 use std::os::unix::fs::PermissionsExt;
+                unix::check(path.parent().unwrap_or(path), unix::Kind::Directory)
+                    .map_err(|error| unix_refusal(error, "the socket directory"))?;
                 remove_stale_socket(path)?;
                 let listener = std::os::unix::net::UnixListener::bind(path)?;
                 fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
@@ -884,6 +894,8 @@ mod tests {
         assert_eq!(parse(&level).unwrap().level, Level::L0);
         let mut wrong = base.clone();
         wrong["candidate"] = json!({"gold": {}});
+        assert_eq!(parse(&wrong).err(), Some(Failure::BadRequest));
+        wrong["candidate"] = json!({"ncci": {}, "wiser": {}});
         assert_eq!(parse(&wrong).err(), Some(Failure::BadRequest));
         wrong = base.clone();
         wrong["checks"] = json!(["ncci", "ncci"]);

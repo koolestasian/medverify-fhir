@@ -760,7 +760,7 @@ def test_unreadable_candidates_fail_and_bad_requests_get_no_verdict(daemon: tupl
     candidate = passing_candidate()
     candidate["pas"]["request"] = candidate["pas"]["request"].replace('{"resourceType"', '{"resourceType": "Bundle", "resourceType"', 1)
     status, answer, _ = client.check(
-        body(candidate, "run-input", "a2", checks=["pas"], observed_request=candidate["pas"]["request"])
+        body({"pas": candidate["pas"]}, "run-input", "a2", checks=["pas"], observed_request=candidate["pas"]["request"])
     )
     assert answer["agent_view"] == {"verdict": "fail", "diagnostics": [{"code": "input_invalid", "locator": "document"}]}
 
@@ -774,6 +774,11 @@ def test_unreadable_candidates_fail_and_bad_requests_get_no_verdict(daemon: tupl
     ]:
         status, raw = client.raw(method, path, payload, headers)
         assert (status, json.loads(raw)) == (expected[0], {"api": API, "verdict": "error", "error": expected[1]})
+    request = json.dumps(body(passing_candidate(), "run-input", "charset", passing_observed())).encode()
+    for kind, expected in (("application/jsonx", 400), ("application/json; charset=utf-8", 200)):
+        status, raw = client.raw("POST", "/v1/check", request, {"Content-Type": kind, "Authorization": f"Bearer {keys.token}"})
+        assert status == expected, (kind, raw)
+    assert json.loads(raw)["agent_view"]["verdict"] == "pass"
     for extra in ({"task_id": "t-1"}, {"chart": {}}, {"gold": []}):
         status, answer, _ = client.check(body(passing_candidate(), "run-input", "a3", passing_observed(), **extra))
         assert (status, answer["error"]) == (400, "bad_request")
@@ -868,6 +873,19 @@ def test_configuration_refuses_unsafe_settings(
     result = run_once(binary, config, keys)
     assert result.returncode == 1 and result.stdout == ""
     assert message in result.stderr and keys.seed not in result.stderr
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Unix sockets")
+def test_a_unix_socket_needs_a_private_directory(workdir: Path, binary: Path, layer1: Path) -> None:
+    keys = Secrets()
+    shared = workdir / "socket"
+    shared.mkdir()
+    shared.chmod(0o755)
+    config = write_config(workdir, layer1, keys, listen=f"unix:{shared / 'layer1.sock'}")
+    result = run_once(binary, config, keys)
+    assert result.returncode == 1, result.stderr
+    assert "the socket directory must not be accessible to group or others" in result.stderr
+    assert not (shared / "layer1.sock").exists()
 
 
 def test_key_files_are_refused_where_their_access_cannot_be_checked(workdir: Path, binary: Path, layer1: Path) -> None:

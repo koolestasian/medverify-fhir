@@ -1,5 +1,5 @@
-//! The Unix privacy policy for the audit root and the signing key file, matching the Windows
-//! policy in [`super::windows`]:
+//! The Unix privacy policy for the audit root, the signing key file and the socket directory,
+//! matching the Windows policy in [`super::windows`]:
 //!
 //! - no component of the path is a symbolic link;
 //! - the object itself is owned by the daemon's effective user and grants nothing to group or
