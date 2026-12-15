@@ -141,3 +141,5 @@ These suites exercise the sandbox payer servers. MedVerify's own PAS 2.2.1 valid
 ## License
 
 [Apache-2.0](LICENSE). See [LICENSING.md](LICENSING.md) for data and third-party rights.
+
+Built by [Khanh (Kevin) Pham](https://khanhpham.dev/).
